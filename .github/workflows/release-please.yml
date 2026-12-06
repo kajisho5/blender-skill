@@ -34,14 +34,13 @@ jobs:
       - uses: actions/setup-node@v7
         if: steps.release.outputs.release_created == 'true'
         with:
-          node-version: "20"
+          node-version: "24"
           registry-url: "https://registry.npmjs.org"
 
-      # Requires an npm access token in this repo's Settings -> Secrets and variables ->
-      # Actions, named NPM_TOKEN. Without it this step fails but the release-please PR merge,
-      # tag and GitHub Release still stand -- only the npm publish is skipped.
+      # npm trusted publishing: npm trusts this repository's release-please.yml and the CLI
+      # exchanges the job's OIDC token (`id-token: write`) for a publish credential, so no npm
+      # token is stored. It needs npm 11.5.1+, which Node 24 bundles. If npm refuses it, this
+      # step fails but the release-please PR merge, tag and GitHub Release still stand.
       - name: Publish to npm
         if: steps.release.outputs.release_created == 'true'
         run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
