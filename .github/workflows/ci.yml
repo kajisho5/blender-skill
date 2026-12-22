@@ -38,10 +38,25 @@ jobs:
     steps:
       - id: resolve
         run: |
-          LATEST=$(curl -sS -A "blender-skill-ci/1.0" https://download.blender.org/release/ \
-            | grep -oE 'Blender[0-9]+\.[0-9]+/' | sed -E 's/Blender|\///g' | sort -V | tail -1)
-          MINOR=$(curl -sS -A "blender-skill-ci/1.0" "https://download.blender.org/release/Blender${LATEST}/" \
-            | grep -oE "blender-${LATEST}\.[0-9]+-linux-x64\.tar\.xz" | sed -E 's/blender-|-linux-x64.tar.xz//g' | sort -V | tail -1)
+          # download.blender.org sometimes answers with a page that lists nothing. An empty version used to pass this step
+          # and fail every "latest" job later, on a file that is not an archive. Try again, then fail here and say why.
+          page() { curl -sS -A "blender-skill-ci/1.0" "$1" || true; }
+          MINOR=""
+          for attempt in 1 2 3 4 5; do
+            LATEST=$(page https://download.blender.org/release/ \
+              | grep -oE 'Blender[0-9]+\.[0-9]+/' | sed -E 's/Blender|\///g' | sort -V | tail -1 || true)
+            if [ -n "$LATEST" ]; then
+              MINOR=$(page "https://download.blender.org/release/Blender${LATEST}/" \
+                | grep -oE "blender-${LATEST}\.[0-9]+-linux-x64\.tar\.xz" | sed -E 's/blender-|-linux-x64.tar.xz//g' | sort -V | tail -1 || true)
+            fi
+            if [ -n "$MINOR" ]; then break; fi
+            echo "attempt $attempt: no release found (latest series: '${LATEST}')"
+            sleep $((attempt * 10))
+          done
+          if [ -z "$MINOR" ]; then
+            echo "::error::could not read the latest Blender release from download.blender.org"
+            exit 1
+          fi
           echo "latest=$MINOR" >> "$GITHUB_OUTPUT"
           echo "resolved latest Blender release: $MINOR"
 
